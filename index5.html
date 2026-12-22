@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RemoteView — Sdílení, zvuk a ovládání</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f1f5f9;
+  --bg-accent: radial-gradient(circle at 15% 15%, rgba(14, 165, 233, 0.12), transparent 40%),
+               radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.1), transparent 40%);
+  --panel: #ffffff;
+  --panel-2: #f8fafc;
+  --ink: #0f172a;
+  --mute: #64748b;
+  --line: #e2e8f0;
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1120;
+    --bg-accent: radial-gradient(circle at 15% 15%, rgba(14, 165, 233, 0.16), transparent 40%),
+                 radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.12), transparent 40%);
+    --panel: #111827;
+    --panel-2: #1f2937;
+    --ink: #f1f5f9;
+    --mute: #94a3b8;
+    --line: #273449;
+    --accent: #38bdf8;
+    --accent-hover: #7dd3fc;
+    --shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.65);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  background-image: var(--bg-accent);
+  color: var(--ink);
+  font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 18px 48px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent), var(--ok));
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.1rem;
+  box-shadow: 0 6px 16px -6px rgba(14, 165, 233, 0.6);
+}
+
+h1 {
+  font-size: 1.35rem;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--mute);
+  font-size: 0.88rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mute);
+}
+
+.dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
+.dot.warn { background: var(--warn); }
+.dot.err { background: var(--danger); }
+
+.sides {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card h2 {
+  font-size: 1.15rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card p {
+  margin: 0;
+  color: var(--mute);
+  font-size: 0.92rem;
+}
+
+.code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px dashed var(--line);
+}
+
+#code {
+  font: 700 1.45rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  user-select: all;
+  color: var(--accent);
+}
+
+input[type="text"] {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: 600 1rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: lowercase;
+  letter-spacing: 0.14em;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+input[type="text"]:focus {
+  border-color: var(--accent);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: #fff;
+  font: 600 0.95rem system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform 0.08s, background 0.15s, opacity 0.15s;
+}
+
+.btn:hover:not(:disabled) { background: var(--accent-hover); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-secondary {
+  background: var(--panel-2);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.btn-secondary:hover:not(:disabled) { background: var(--line); }
+
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 0.85rem;
+  border-radius: 8px;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+
+.toggle-row label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.volume-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 0.82rem;
+  color: var(--mute);
+}
+
+input[type="range"] {
+  width: 84px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.status-bar {
+  margin-top: 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.92rem;
+}
+
+.viewer-wrap {
+  margin-top: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.viewer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.video-stage {
+  position: relative;
+  background: #000;
+  line-height: 0;
+}
+
+video {
+  width: 100%;
+  max-height: 75vh;
+  display: block;
+  outline: none;
+}
+
+video.controlling {
+  cursor: crosshair;
+}
+
+.remote-pointer {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  background: rgba(14, 165, 233, 0.85);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  transition: transform 0.05s linear;
+}
+
+.hint-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--mute);
+  font-size: 0.86rem;
+}
+
+.hint-box strong { color: var(--ink); }
+
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <div class="logo">RV</div>
+      <div>
+        <h1>RemoteView</h1>
+        <p class="subtitle">Sdílení obrazovky, zvuku a dálkové ovládání přes WebRTC</p>
+      </div>
+    </div>
+    <div class="badge" id="bridgeBadge">
+      <span class="dot" id="bridgeDot"></span>
+      <span id="bridgeText">OS bridge: odpojen</span>
+    </div>
+  </header>
+
+  <div class="sides" id="sides">
+    <section class="card">
+      <h2>🖥️ Sdílet tento počítač</h2>
+      <p>Nasdílej obrazovku, zvuk z YouTube/záložky a volitelně povol dálkové ovládání.</p>
+
+      <div class="toggle-row">
+        <label>
+          <input type="checkbox" id="shareAudio" checked>
+          Přenášet zvuk (např. YouTube)
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <label>
+          <input type="checkbox" id="allowControl" checked>
+          Povolit dálkové ovládání
+        </label>
+        <button type="button" class="btn btn-secondary btn-sm" id="connectBridge">Připojit OS bridge</button>
+      </div>
+
+      <button class="btn" id="share">Sdílet obrazovku</button>
+
+      <div class="code-box" id="codeBox" hidden>
+        <output id="code"></output>
+        <button type="button" class="btn btn-secondary btn-sm" id="copyCode">Kopírovat</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>👀 Připojit se a ovládat</h2>
+      <p>Zadej 10znakový kód z druhého zařízení.</p>
+      <input type="text" id="input" maxlength="10" placeholder="např. a7k2m9p4x8" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Kód">
+      <button class="btn" id="watch">Připojit</button>
+    </section>
+  </div>
+
+  <div class="status-bar">
+    <span id="status" role="status">Připraveno ke spojení.</span>
+    <span id="lastAction" style="color:var(--mute);font-size:0.84rem"></span>
+  </div>
+
+  <div class="viewer-wrap" id="viewerWrap" hidden>
+    <div class="viewer-toolbar">
+      <div class="toolbar-group">
+        <button type="button" class="btn btn-secondary btn-sm" id="toggleControlBtn">🖱️ Ovládání: ZAP</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="toggleAudioBtn">🔇 Zvuk: VYP</button>
+        <div class="volume-wrap">
+          <input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="1" aria-label="Hlasitost">
+          <span id="volumeLabel">100%</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="fullscreenBtn">⛶ Celá obrazovka</button>
+      </div>
+      <div class="toolbar-group">
+        <button type="button" class="btn btn-danger btn-sm" id="disconnectBtn">Odpojit</button>
+      </div>
+    </div>
+    <div class="video-stage" id="stage">
+      <video id="video" autoplay playsinline muted tabindex="0"></video>
+      <div class="remote-pointer" id="pointer" hidden></div>
+    </div>
+  </div>
+
+  <div class="hint-box">
+    <strong>Zvuk z YouTube:</strong> V dialogu sdílení vyber <em>Záložku prohlížeče</em> (Chrome/Edge) a nech zaškrtnuté <em>Sdílet zvuk karty</em>. Na macOS u sdílení celé obrazovky nemusí systémový zvuk vždy fungovat.<br>
+    <strong>Skutečné ovládání OS:</strong> Pro pohyb myší mimo prohlížeč spusť <code>control_bridge.py</code> a klikni na <em>Připojit OS bridge</em>.
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $('status').textContent = t;
+const PREFIX = 'sdileni-obrazu-';
+
+let peer, stream, dataConn, bridgeWs;
+let controlEnabled = true;
+let lastMoveSent = 0;
+
+function newCode() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return [...crypto.getRandomValues(new Uint8Array(10))].map(b => abc[b % abc.length]).join('');
+}
+
+function makePeer(id) {
+  if (!window.Peer) {
+    say('Nenačetla se knihovna PeerJS. Zkontroluj internet a blokování reklam.');
+    return null;
+  }
+  const p = id ? new Peer(id) : new Peer();
+  p.on('error', e => {
+    if (e.type === 'peer-unavailable') {
+      say('Tenhle kód teď nikdo nesdílí. Zkontroluj ho.');
+      reset();
+    } else {
+      say('Chyba spojení: ' + e.type + '. Obnov stránku a zkus to znovu.');
+    }
+  });
+  p.on('disconnected', () => {
+    if (!p.destroyed) setTimeout(() => !p.destroyed && p.reconnect(), 2000);
+  });
+  return p;
+}
+
+function setBridgeStatus(state, text) {
+  const dot = $('bridgeDot');
+  dot.className = 'dot' + (state ? ' ' + state : '');
+  $('bridgeText').textContent = text;
+}
+
+function connectBridge() {
+  if (bridgeWs && bridgeWs.readyState === WebSocket.OPEN) {
+    bridgeWs.close();
+    return;
+  }
+  setBridgeStatus('warn', 'OS bridge: připojuju…');
+  const ws = new WebSocket('ws://localhost:8765');
+  ws.onopen = () => {
+    bridgeWs = ws;
+    setBridgeStatus('ok', 'OS bridge: připojen');
+    $('connectBridge').textContent = 'Odpojit bridge';
+  };
+  ws.onerror = () => {
+    setBridgeStatus('err', 'OS bridge: neběží');
+  };
+  ws.onclose = () => {
+    bridgeWs = null;
+    setBridgeStatus('', 'OS bridge: odpojen');
+    $('connectBridge').textContent = 'Připojit OS bridge';
+  };
+}
+
+function handleIncomingControl(msg) {
+  if (!$('allowControl').checked) return;
+  if (bridgeWs && bridgeWs.readyState === WebSocket.OPEN) {
+    bridgeWs.send(JSON.stringify(msg));
+  }
+  if (msg.type === 'click') {
+    $('lastAction').textContent = `Klik diváka: ${Math.round(msg.x * 100)}% × ${Math.round(msg.y * 100)}%`;
+  } else if (msg.type === 'key') {
+    $('lastAction').textContent = `Klávesa diváka: ${msg.key}`;
+  }
+}
+
+function updateAudioUi(hasAudioTrack) {
+  const video = $('video');
+  const btn = $('toggleAudioBtn');
+  if (!hasAudioTrack) {
+    btn.disabled = true;
+    btn.textContent = '🔇 Bez zvuku';
+    video.muted = true;
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = video.muted ? '🔇 Zvuk: VYP' : '🔊 Zvuk: ZAP';
+}
+
+function reset() {
+  dataConn?.close();
+  peer?.destroy();
+  stream?.getTracks().forEach(t => t.stop());
+  peer = stream = dataConn = null;
+  $('share').disabled = $('watch').disabled = false;
+  $('code').textContent = '';
+  $('codeBox').hidden = true;
+  $('viewerWrap').hidden = true;
+  $('video').srcObject = null;
+  $('video').muted = true;
+  $('sides').hidden = false;
+  $('pointer').hidden = true;
+  $('lastAction').textContent = '';
+}
+
+$('connectBridge').onclick = connectBridge;
+
+$('copyCode').onclick = async () => {
+  const code = $('code').textContent;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    $('copyCode').textContent = 'Zkopírováno';
+    setTimeout(() => $('copyCode').textContent = 'Kopírovat', 1500);
+  } catch {}
+};
+
+$('disconnectBtn').onclick = () => {
+  reset();
+  say('Spojení ukončeno.');
+};
+
+$('fullscreenBtn').onclick = () => {
+  const stage = $('stage');
+  if (!document.fullscreenElement) stage.requestFullscreen?.();
+  else document.exitFullscreen?.();
+};
+
+$('toggleControlBtn').onclick = () => {
+  controlEnabled = !controlEnabled;
+  $('toggleControlBtn').textContent = controlEnabled ? '🖱️ Ovládání: ZAP' : '🖱️ Ovládání: VYP';
+  $('video').classList.toggle('controlling', controlEnabled);
+  if (!controlEnabled) $('pointer').hidden = true;
+};
+
+$('toggleAudioBtn').onclick = async () => {
+  const video = $('video');
+  const hasAudio = Boolean(video.srcObject?.getAudioTracks().length);
+  if (!hasAudio) return;
+  video.muted = !video.muted;
+  if (!video.muted) {
+    try { await video.play(); } catch {}
+  }
+  updateAudioUi(true);
+};
+
+$('volumeSlider').oninput = e => {
+  const val = Number(e.target.value);
+  const video = $('video');
+  video.volume = val;
+  $('volumeLabel').textContent = Math.round(val * 100) + '%';
+  if (val > 0 && video.muted) {
+    video.muted = false;
+    updateAudioUi(Boolean(video.srcObject?.getAudioTracks().length));
+  }
+};
+
+// Sdílení obrazovky + případně zvuku (HOST)
+$('share').onclick = async () => {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    return say('Tohle zařízení neumí sdílet obrazovku. Použij počítač.');
+  }
+  const wantAudio = $('shareAudio').checked;
+  const mediaOpts = {
+    video: { frameRate: 30 },
+    audio: wantAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false
+  };
+
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia(mediaOpts);
+  } catch {
+    if (wantAudio) {
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+      } catch {
+        return say('Sdílení se nespustilo. Povol ho v dialogu.');
+      }
+    } else {
+      return say('Sdílení se nespustilo. Povol ho v dialogu.');
+    }
+  }
+
+  const audioTracks = stream.getAudioTracks();
+  $('share').disabled = $('watch').disabled = true;
+  stream.getVideoTracks()[0].onended = () => {
+    reset();
+    say('Sdílení skončilo.');
+  };
+
+  const code = newCode();
+  peer = makePeer(PREFIX + code);
+  if (!peer) return reset();
+
+  peer.on('open', () => {
+    $('code').textContent = code;
+    $('codeBox').hidden = false;
+    say(audioTracks.length
+      ? 'Sdílím obraz i zvuk. Pošli kód divákovi.'
+      : 'Sdílím jen obraz (zdroj neposlal zvuk). Pošli kód divákovi.');
+  });
+
+  peer.on('connection', conn => {
+    conn.on('open', () => {
+      if (!confirm('Někdo se chce připojit k tvé obrazovce. Povolit?')) return conn.close();
+      dataConn = conn;
+      peer.call(conn.peer, stream);
+      say('Divák je připojený' + (audioTracks.length ? ' (včetně zvuku).' : ' (bez zvuku).'));
+    });
+    conn.on('data', handleIncomingControl);
+    conn.on('close', () => {
+      $('lastAction').textContent = '';
+      say('Divák se odpojil.');
+    });
+  });
+};
+
+// Sledování, zvuk a ovládání (VIEWER)
+$('watch').onclick = () => {
+  const code = $('input').value.trim().toLowerCase();
+  if (code.length !== 10) return say('Kód musí mít přesně 10 znaků.');
+
+  peer = makePeer();
+  if (!peer) return;
+
+  $('share').disabled = $('watch').disabled = true;
+  say('Připojuju…');
+
+  peer.on('open', () => {
+    dataConn = peer.connect(PREFIX + code);
+    dataConn.on('open', () => say('Čekám, až sdílející povolí přístup…'));
+    dataConn.on('close', () => {
+      reset();
+      say('Spojení skončilo.');
+    });
+  });
+
+  peer.on('call', call => {
+    call.answer();
+    call.on('stream', async s => {
+      const video = $('video');
+      video.srcObject = s;
+      video.volume = Number($('volumeSlider').value);
+      video.classList.toggle('controlling', controlEnabled);
+      $('viewerWrap').hidden = false;
+      $('sides').hidden = true;
+
+      const hasAudio = s.getAudioTracks().length > 0;
+      if (hasAudio) {
+        try {
+          video.muted = false;
+          await video.play();
+        } catch {
+          video.muted = true;
+          await video.play().catch(() => {});
+        }
+      } else {
+        video.muted = true;
+      }
+      updateAudioUi(hasAudio);
+      say(hasAudio
+        ? 'Připojeno (zvuk připraven — pokud neslyšíš, klikni na Zvuk: ZAP).'
+        : 'Připojeno (sdílející neposílá zvuk).');
+    });
+    call.on('close', () => {
+      reset();
+      say('Spojení skončilo.');
+    });
+  });
+};
+
+// Přepočet souřadnic a ovládání z videa
+const video = $('video');
+const pointer = $('pointer');
+
+function getNormalizedPos(e) {
+  const rect = video.getBoundingClientRect();
+  return {
+    x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+    y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+    px: e.clientX - rect.left,
+    py: e.clientY - rect.top
+  };
+}
+
+function sendControl(payload) {
+  if (!controlEnabled || !dataConn || !dataConn.open) return;
+  dataConn.send(payload);
+}
+
+video.addEventListener('mousemove', e => {
+  if (!controlEnabled) return;
+  const pos = getNormalizedPos(e);
+  pointer.style.left = pos.px + 'px';
+  pointer.style.top = pos.py + 'px';
+  pointer.hidden = false;
+
+  const now = performance.now();
+  if (now - lastMoveSent > 25) {
+    lastMoveSent = now;
+    sendControl({ type: 'move', x: pos.x, y: pos.y });
+  }
+});
+
+video.addEventListener('mouseleave', () => {
+  pointer.hidden = true;
+});
+
+video.addEventListener('mousedown', e => {
+  if (!controlEnabled) return;
+  video.focus();
+  const pos = getNormalizedPos(e);
+  const btn = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
+  sendControl({ type: 'click', x: pos.x, y: pos.y, button: btn });
+});
+
+video.addEventListener('contextmenu', e => {
+  if (controlEnabled) e.preventDefault();
+});
+
+video.addEventListener('wheel', e => {
+  if (!controlEnabled) return;
+  e.preventDefault();
+  sendControl({ type: 'scroll', dx: Math.sign(e.deltaX), dy: Math.sign(e.deltaY) });
+}, { passive: false });
+
+video.addEventListener('keydown', e => {
+  if (!controlEnabled) return;
+  e.preventDefault();
+  sendControl({ type: 'key', key: e.key });
+});
+</script>
+</body>
+</html>
