@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sdílení obrazovky</title>
+<style>
+:root{color-scheme:light dark;--bg:#e9eef2;--panel:#fff;--ink:#132430;--mute:#536773;--line:#bccad3;--go:#0a6c74}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1d26;--panel:#172a35;--ink:#e6eff3;--mute:#9db1bc;--line:#345060;--go:#4cc3c9}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:24px 16px}
+h1{font-size:1.6rem;margin:0 0 16px}
+.sides{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+h2{font-size:1.1rem;margin:0 0 8px}
+p{margin:0 0 12px;color:var(--mute)}
+button,input{font:inherit;padding:10px 14px;border-radius:6px;border:1px solid var(--line)}
+input{width:100%;margin-bottom:8px;background:var(--bg);color:var(--ink);text-transform:lowercase;letter-spacing:.1em}
+button{background:var(--go);color:var(--panel);border-color:var(--go);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#code{display:block;font:2rem ui-monospace,monospace;margin-top:12px;user-select:all;overflow-wrap:anywhere}
+#status{margin:16px 0;color:var(--ink)}
+video{width:100%;background:#000;border-radius:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Sdílení obrazovky</h1>
+  <div class="sides" id="sides">
+    <section>
+      <h2>Tenhle počítač ukazuju</h2>
+      <p>Funguje na počítači v Chrome, Edge nebo Firefoxu.</p>
+      <button id="share">Sdílet obrazovku</button>
+      <output id="code"></output>
+    </section>
+    <section>
+      <h2>Chci se dívat</h2>
+      <p>Opiš kód z druhého zařízení.</p>
+      <input id="input" maxlength="10" placeholder="kód" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Kód">
+      <button id="watch">Připojit</button>
+    </section>
+  </div>
+  <p id="status" role="status"></p>
+  <video id="video" autoplay playsinline muted controls hidden></video>
+  <p>Stránka jen přenáší obraz. Myš a klávesnici druhého počítače ovládat neumí.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $('status').textContent = t;
+const PREFIX = 'sdileni-obrazu-';
+let peer, stream;
+
+function newCode() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return [...crypto.getRandomValues(new Uint8Array(10))].map(b => abc[b % abc.length]).join('');
+}
+
+function makePeer(id) {
+  if (!window.Peer) { say('Nenačetla se knihovna PeerJS. Zkontroluj internet a blokování reklam.'); return null; }
+  const p = id ? new Peer(id) : new Peer();
+  p.on('error', e => {
+    if (e.type === 'peer-unavailable') { say('Tenhle kód teď nikdo nesdílí. Zkontroluj ho.'); reset(); }
+    else say('Chyba spojení: ' + e.type + '. Obnov stránku a zkus to znovu.');
+  });
+  p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => !p.destroyed && p.reconnect(), 2000); });
+  return p;
+}
+
+function reset() {
+  peer?.destroy();
+  stream?.getTracks().forEach(t => t.stop());
+  peer = stream = null;
+  $('share').disabled = $('watch').disabled = false;
+  $('code').textContent = '';
+  $('video').hidden = true;
+  $('video').srcObject = null;
+  $('sides').hidden = false;
+}
+
+$('share').onclick = async () => {
+  if (!navigator.mediaDevices?.getDisplayMedia) return say('Tohle zařízení neumí sdílet obrazovku. Použij počítač.');
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }); }
+  catch { return say('Sdílení se nespustilo. Povol ho v dialogu (na Macu i v Nastavení > Nahrávání obrazovky).'); }
+  $('share').disabled = $('watch').disabled = true;
+  stream.getVideoTracks()[0].onended = () => { reset(); say('Sdílení skončilo.'); };
+  const code = newCode();
+  peer = makePeer(PREFIX + code);
+  if (!peer) return reset();
+  peer.on('open', () => { $('code').textContent = code; say('Pošli kód tomu, kdo se má dívat. Stránku nech otevřenou.'); });
+  peer.on('connection', conn => conn.on('open', () => {
+    if (!confirm('Někdo se chce dívat na tvou obrazovku. Povolit?')) return conn.close();
+    peer.call(conn.peer, stream);
+    say('Divák je připojený.');
+  }));
+};
+
+$('watch').onclick = () => {
+  const code = $('input').value.trim().toLowerCase();
+  if (code.length !== 10) return say('Kód má 10 znaků.');
+  peer = makePeer();
+  if (!peer) return;
+  $('share').disabled = $('watch').disabled = true;
+  say('Připojuju…');
+  peer.on('open', () => {
+    const conn = peer.connect(PREFIX + code);
+    conn.on('open', () => say('Čekám, až sdílející povolí přístup.'));
+    conn.on('close', () => { reset(); say('Spojení skončilo.'); });
+  });
+  peer.on('call', call => {
+    call.answer();
+    call.on('stream', s => {
+      $('video').srcObject = s;
+      $('video').hidden = false;
+      $('sides').hidden = true;
+      say('Připojeno. Celou obrazovku zapneš ve videu.');
+    });
+    call.on('close', () => { reset(); say('Spojení skončilo.'); });
+  });
+};
+</script>
+</body>
+</html>
